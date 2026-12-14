@@ -1,3 +1,4 @@
+import StoreOperations from "@/components/StoreOperations";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -140,6 +141,7 @@ function StoreDashboard() {
         </div>
       </section></div>}
       </>}
+      <StoreOperations />
       <footer className="flex flex-col items-center justify-between gap-2 border-t border-slate-200 pt-5 text-center text-xs text-slate-400 sm:flex-row"><span>© {new Date().getFullYear()} SR Aqua Needs · Utukuri Rambabu</span><span>Private admin workspace · Live data sync across connected devices</span></footer>
       </main>
     </div>
