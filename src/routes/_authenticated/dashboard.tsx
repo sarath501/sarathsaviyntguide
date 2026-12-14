@@ -1,3 +1,4 @@
+import "@/components/aqua-typography.css";
 import { CustomerLedger } from "@/components/CustomerLedger";
 import StoreOperations from "@/components/StoreOperations";
 import { createFileRoute } from "@tanstack/react-router";
@@ -99,7 +100,7 @@ function StoreDashboard() {
   async function logout() { await supabase.auth.signOut(); window.location.href = "/auth"; }
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="sr-aqua-workspace min-h-screen bg-slate-100 text-slate-900 lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="bg-slate-950 p-5 text-white lg:sticky lg:top-0 lg:h-screen lg:flex lg:flex-col">
         <div className="flex items-center gap-3"><div className="rounded-2xl bg-cyan-300 p-3 text-slate-950"><Fish className="h-7 w-7"/></div><div><h1 className="text-xl font-bold">SR Aqua Needs</h1><p className="text-xs text-cyan-200">Store workspace</p></div></div>
         <nav aria-label="Store navigation" className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-1">{([{id:"overview",label:"Overview",Icon:LayoutDashboard},{id:"sales",label:"Sales",Icon:ShoppingCart},{id:"customers",label:"Customers",Icon:Users},{id:"products",label:"Catalogue",Icon:Package}] as const).map(({id,label,Icon})=><button key={id} aria-current={tab===id?"page":undefined} onClick={()=>{setTab(id);setSearch("");}} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${tab===id?"bg-cyan-300 text-slate-950":"text-slate-300 hover:bg-slate-800 hover:text-white"}`}><Icon className="h-5 w-5"/>{label}</button>)}</nav>
