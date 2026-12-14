@@ -1,0 +1,16 @@
+.sr-aqua-workspace { font-family: "Aptos", "Segoe UI", system-ui, sans-serif; font-feature-settings: "tnum"; }
+.sr-aqua-workspace h1,.sr-aqua-workspace h2,.sr-aqua-workspace h3 { font-family: "Aptos Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.035em; line-height: 1.18; font-weight: 750; }
+.sr-aqua-workspace main > header h2 { font-size: clamp(1.9rem, 4vw, 2.65rem); color: #123b4b; }
+.sr-aqua-workspace main > header { padding-bottom: 1rem; border-bottom: 1px solid #cbdde3; }
+.sr-aqua-workspace main > header p { letter-spacing: .16em; font-size: .72rem; }
+.sr-aqua-workspace main section h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); }
+.sr-aqua-workspace main section h3 { font-size: 1.12rem; }
+.sr-aqua-workspace main > section:first-of-type h2 { font-size: clamp(1.8rem, 4vw, 2.8rem); }
+.sr-aqua-workspace aside h1 { font-size: 1.35rem; letter-spacing: -.045em; }
+.sr-aqua-workspace aside nav button { letter-spacing: .01em; }
+.sr-aqua-workspace button { font-family: inherit; font-weight: 650; letter-spacing: -.01em; transition: background-color .18s, box-shadow .18s, border-color .18s; }
+.sr-aqua-workspace button:focus-visible { outline: 2px solid #0891b2; outline-offset: 3px; }
+.sr-aqua-workspace button:not(:disabled):hover { box-shadow: 0 3px 10px #0e74901a; }
+.sr-aqua-workspace input,.sr-aqua-workspace select { font-family: inherit; }
+.sr-aqua-workspace main section:not(:first-of-type) > h2 { border-left: 4px solid #0d9488; padding-left: .7rem; }
+@media (prefers-reduced-motion: reduce) { .sr-aqua-workspace button { transition: none; } }
