@@ -86,7 +86,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Aqua Medicines & Prawns Feed Store" },
       { name: "description", content: "Private Aqua Medicines and Prawns Feed Store Management System." },
       { property: "og:title", content: "Aqua Medicines & Prawns Feed Store" },
-      { property: "og:description", content: "AI-powered Saviynt IGA learning, certification and interview preparation." },
+      { property: "og:description", content: "Private Aqua Medicines and Prawns Feed Store Management System." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
