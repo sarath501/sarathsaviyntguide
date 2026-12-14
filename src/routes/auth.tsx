@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ADMIN_EMAIL = "sraqua34333@gmail.com";
+const ADMIN_EMAIL = "avalasarath01@gmail.com";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [{ title: "Admin Login | SR Aqua Needs" }, { name: "description", content: "Secure administrator sign in for Aqua Medicines & Prawns Feed Store." }] }),
