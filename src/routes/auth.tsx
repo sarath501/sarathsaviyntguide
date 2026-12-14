@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ADMIN_EMAIL = "avalasarath01@gmail.com";
+const ADMIN_EMAIL = "sraqua34333@gmail.com";
 
 export const Route = createFileRoute("/auth")({
-  head: () => ({ meta: [{ title: "Admin Login | Aqua Store" }, { name: "description", content: "Secure administrator sign in for Aqua Medicines & Prawns Feed Store." }] }),
+  head: () => ({ meta: [{ title: "Admin Login | SR Aqua Needs" }, { name: "description", content: "Secure administrator sign in for Aqua Medicines & Prawns Feed Store." }] }),
   component: AuthPage,
 });
 
@@ -42,7 +42,7 @@ function AuthPage() {
       <div className="w-full max-w-md rounded-3xl border border-cyan-900/60 bg-slate-900 p-8 text-white shadow-2xl">
         <div className="mb-8 flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500 text-2xl">🐟</div>
-          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">Aqua Store</p><h1 className="text-xl font-bold">Store Management</h1></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">SR Aqua Needs</p><h1 className="text-xl font-bold">Store Management</h1></div>
         </div>
         <h2 className="text-2xl font-semibold">Admin sign in</h2>
         <p className="mt-2 text-sm text-slate-400">Sign in to manage products, customers, stock and daily sales.</p>
