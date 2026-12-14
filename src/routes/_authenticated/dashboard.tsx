@@ -1,3 +1,4 @@
+import { CustomerLedger } from "@/components/CustomerLedger";
 import StoreOperations from "@/components/StoreOperations";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: StoreDashboard,
 });
 
-type Customer = { id: string; name: string; phone: string; notes?: string | null; created_at: string };
+type Customer = { id: string; name: string; phone: string; notes?: string | null; whatsapp?: string | null; created_at: string };
 type Product = { id: string; name: string; category: string; unit: string; price: number; stock_qty: number; low_stock_at: number; active: boolean };
 type Sale = { id: string; customer_id: string; total_amount: number; created_at: string; customers?: { name: string; phone: string } | null };
 
@@ -38,7 +39,7 @@ function StoreDashboard() {
   const [saleProduct, setSaleProduct] = useState("");
   const [saleQty, setSaleQty] = useState("1");
   const [salePrice, setSalePrice] = useState("");
-  const [history, setHistory] = useState<any[]>([]);
+  
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
   const [productFilter, setProductFilter] = useState("All");
 
@@ -72,7 +73,7 @@ function StoreDashboard() {
   const todaySales = sales.filter(s => dayKey(new Date(s.created_at)) === today);
   const revenue = todaySales.reduce((n, s) => n + Number(s.total_amount), 0);
   const lowStock = products.filter(p => Number(p.stock_qty) <= Number(p.low_stock_at));
-  const filteredCustomers = customers.filter(c => (c.name + " " + c.phone).toLowerCase().includes(search.toLowerCase()));
+  const filteredCustomers = customers.filter(c => (c.name + " " + c.phone + " " + (c.whatsapp || "")).toLowerCase().includes(search.toLowerCase()));
   const filteredProducts = products.filter(p => (p.name + " " + p.category).toLowerCase().includes(search.toLowerCase()) && (productFilter === "All" || p.category === productFilter));
 
   async function addCustomer(e: React.FormEvent) {
@@ -94,11 +95,6 @@ function StoreDashboard() {
     const { error } = await db.rpc("record_store_sale", { p_customer_id: saleCustomer, p_items: [{ product_id: saleProduct, quantity: qty, unit_price: itemPrice }] });
     if (error) return toast.error(error.message);
     setSaleQty("1"); setSalePrice(""); toast.success("Sale saved and stock updated."); await load(); setTab("overview");
-  }
-  async function showHistory(customer: Customer) {
-    const { data, error } = await db.from("store_sales").select("id,customer_id,total_amount,created_at,store_sale_items(quantity,unit_price,line_total,store_products(name,unit))").eq("customer_id", customer.id).order("created_at", { ascending: false });
-    if (error) return toast.error(error.message);
-    setHistoryCustomer(customer); setHistory(data ?? []);
   }
   async function logout() { await supabase.auth.signOut(); window.location.href = "/auth"; }
 
@@ -130,7 +126,7 @@ function StoreDashboard() {
         <form onSubmit={recordSale} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Record a sale</h2><Field label="Customer"><select required value={saleCustomer} onChange={e=>setSaleCustomer(e.target.value)} className="h-10 w-full rounded-md border px-3"><option value="">Select customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone}</option>)}</select></Field><Field label="Product"><select required value={saleProduct} onChange={e=>{setSaleProduct(e.target.value);const p=products.find(x=>x.id===e.target.value);setSalePrice(p?String(p.price):"");}} className="h-10 w-full rounded-md border px-3"><option value="">Select product</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} ({p.stock_qty} {p.unit} available)</option>)}</select></Field><Field label="Quantity"><Input required type="number" min="0.01" step="0.01" value={saleQty} onChange={e=>setSaleQty(e.target.value)}/></Field><Field label="Unit price (₹)"><Input required type="number" min="0" step="0.01" value={salePrice} onChange={e=>setSalePrice(e.target.value)}/></Field><div className="rounded-lg bg-cyan-50 p-3 text-sm">Total: <b>{money(Number(saleQty)*Number(salePrice))}</b></div><Button className="w-full bg-cyan-700 hover:bg-cyan-800">Save sale & update stock</Button></form>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-semibold">Sales history</h2>{sales.map(s=><div key={s.id} className="flex justify-between border-b py-3 text-sm"><div><b>{s.customers?.name ?? "Customer"}</b><p className="text-slate-500">{s.customers?.phone} · {new Date(s.created_at).toLocaleString("en-IN")}</p></div><b>{money(Number(s.total_amount))}</b></div>)}</section>
       </div>}
-      {tab === "customers" && <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><form onSubmit={addCustomer} className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Add customer</h2><Field label="Customer name"><Input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="Full name"/></Field><Field label="Phone number"><Input required value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="Mobile number"/></Field><Button className="w-full bg-cyan-700 hover:bg-cyan-800"><Plus className="mr-2 h-4 w-4"/>Save customer</Button></form><section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Customers ({customers.length})</h2><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or phone" className="pl-9"/></div></div>{filteredCustomers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3"><div><b>{c.name}</b><p className="text-sm text-slate-500">{c.phone}</p></div><Button variant="outline" size="sm" onClick={()=>void showHistory(c)}>Purchase history</Button></div>)}{historyCustomer && <div className="mt-5 rounded-xl bg-slate-50 p-4"><div className="flex justify-between"><b>Purchases: {historyCustomer.name}</b><button onClick={()=>setHistoryCustomer(null)} className="text-sm text-cyan-700">Close</button></div>{history.map(s=><div key={s.id} className="border-b py-3 text-sm"><div className="flex justify-between"><span>{new Date(s.created_at).toLocaleString("en-IN")}</span><b>{money(Number(s.total_amount))}</b></div><div className="mt-1 space-y-1 text-slate-600">{(s.store_sale_items ?? []).map((item:any)=><p key={item.store_products?.name}>{item.store_products?.name ?? "Product"} — {item.quantity} {item.store_products?.unit ?? ""} × {money(Number(item.unit_price))}</p>)}</div></div>)}</div>}</section></div>}
+      {tab === "customers" && <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><form onSubmit={addCustomer} className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Add customer</h2><Field label="Customer name"><Input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="Full name"/></Field><Field label="Phone number"><Input required value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="Mobile number"/></Field><Button className="w-full bg-cyan-700 hover:bg-cyan-800"><Plus className="mr-2 h-4 w-4"/>Save customer</Button></form><section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Customers ({customers.length})</h2><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or phone" className="pl-9"/></div></div>{filteredCustomers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3"><div><b>{c.name}</b><p className="text-sm text-slate-500">{c.phone}</p></div><Button variant="outline" size="sm" onClick={()=>setHistoryCustomer(c)}>View customer</Button></div>)}{historyCustomer && <CustomerLedger key={historyCustomer.id} customer={historyCustomer} onUpdated={()=>void load()}/>}</section></div>}
       {tab === "products" && <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><form onSubmit={addProduct} className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Add new product</h2><Field label="Product name"><Input required value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Medicine or feed name"/></Field><Field label="Category"><select value={category} onChange={e=>setCategory(e.target.value)} className="h-10 w-full rounded-md border px-3"><option>Prawn Feed</option><option>Aqua Medicine</option><option>Water Treatment</option><option>Other</option></select></Field><Field label="Unit"><select value={unit} onChange={e=>setUnit(e.target.value)} className="h-10 w-full rounded-md border px-3"><option>kg</option><option>packet</option><option>piece</option><option>litre</option><option>box</option></select></Field><Field label="Selling price (₹)"><Input required type="number" min="0" step="0.01" value={price} onChange={e=>setPrice(e.target.value)}/></Field><Field label="Opening stock"><Input required type="number" min="0" step="0.01" value={stock} onChange={e=>setStock(e.target.value)}/></Field><Button className="w-full bg-cyan-700 hover:bg-cyan-800"><Plus className="mr-2 h-4 w-4"/>Add product</Button></form><section className="space-y-4">
         <div className="rounded-2xl bg-gradient-to-r from-cyan-50 to-teal-50 p-5"><div className="flex items-center gap-2 text-cyan-800"><Sparkles className="h-5 w-5"/><span className="text-xs font-bold uppercase tracking-widest">SR Aqua Needs catalogue</span></div><h2 className="mt-2 text-2xl font-bold text-slate-900">Products for healthier ponds</h2><p className="mt-1 text-sm text-slate-600">Browse feed, aqua medicines and pond-care essentials. Add products from the form to grow your catalogue.</p></div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
