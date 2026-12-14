@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ADMIN_EMAIL = "sraqua34333@gmail.com";
+
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [{ title: "Admin Login | SR Aqua Needs" }, { name: "description", content: "Secure administrator sign in for Aqua Medicines & Prawns Feed Store." }] }),
@@ -14,21 +14,20 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const [email, setEmail] = useState(ADMIN_EMAIL);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (email.trim().toLowerCase() !== ADMIN_EMAIL) {
-      toast.error("Only the configured store administrator can sign in.");
-      return;
-    }
+
     setBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
+      const check = await (supabase as any).rpc("is_store_admin");
+      if(check.error || check.data !== true){await supabase.auth.signOut();throw new Error("Administrator access required.");}
       navigate({ to: "/dashboard" });
     } catch (err) {
       toast.error((err as Error).message || "Unable to sign in.");
@@ -47,7 +46,7 @@ function AuthPage() {
         <h2 className="text-2xl font-semibold">Admin sign in</h2>
         <p className="mt-2 text-sm text-slate-400">Sign in to manage products, customers, stock and daily sales.</p>
         <form onSubmit={submit} className="mt-7 space-y-5">
-          <div className="space-y-2"><Label htmlFor="admin-email" className="text-slate-200">Admin email</Label><Input id="admin-email" type="email" value={email} readOnly className="border-slate-700 bg-slate-800 text-white" /></div>
+          <div className="space-y-2"><Label htmlFor="admin-email" className="text-slate-200">Admin email</Label><Input id="admin-email" type="email" value={email} required onChange={e=>setEmail(e.target.value)} className="border-slate-700 bg-slate-800 text-white" /></div>
           <div className="space-y-2"><Label htmlFor="admin-password" className="text-slate-200">Password</Label><Input id="admin-password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="border-slate-700 bg-slate-800 text-white" placeholder="Enter admin password" /></div>
           <Button type="submit" disabled={busy} className="w-full bg-cyan-500 text-slate-950 hover:bg-cyan-400">{busy ? "Signing in…" : "Sign in securely"}</Button>
         </form>
