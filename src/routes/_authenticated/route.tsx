@@ -2,7 +2,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 
-const ADMIN_EMAIL = "sraqua34333@gmail.com";
+const ADMIN_EMAIL = "avalasarath01@gmail.com";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
