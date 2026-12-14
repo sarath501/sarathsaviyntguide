@@ -6,7 +6,7 @@ create table if not exists public.store_admin_settings (
   admin_email text not null
 );
 insert into public.store_admin_settings (id, admin_email)
-values (true, 'avalasarath01@gmail.com')
+values (true, 'sraqua34333@gmail.com')
 on conflict (id) do update set admin_email = excluded.admin_email;
 
 create or replace function public.is_store_admin()
