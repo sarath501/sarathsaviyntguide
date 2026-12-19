@@ -2,7 +2,8 @@ import "@/components/aqua-typography.css";
 import { CustomerLedger } from "@/components/CustomerLedger";
 import StoreOperations from "@/components/StoreOperations";
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { blankSaleLine, buildSaleDraft, type SaleLine } from "@/components/store-sale-draft";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,9 +43,10 @@ function StoreDashboard() {
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
   const [saleCustomer, setSaleCustomer] = useState("");
-  const [saleProduct, setSaleProduct] = useState("");
-  const [saleQty, setSaleQty] = useState("1");
-  const [salePrice, setSalePrice] = useState("");
+  const [saleLines, setSaleLines] = useState<SaleLine[]>([blankSaleLine(0)]);
+  const nextLineId = useRef(1);
+  const savingSaleRef = useRef(false);
+  const [savingSale, setSavingSale] = useState(false);
   
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
   const [productFilter, setProductFilter] = useState("All");
@@ -83,6 +85,8 @@ function StoreDashboard() {
   const filteredProducts = products.filter(p => (p.name + " " + p.category).toLowerCase().includes(search.toLowerCase()) && (productFilter === "All" || p.category === productFilter) && (!lowOnly || Number(p.stock_qty)<=Number(p.low_stock_at)));
 
   const catalogueValue = filteredProducts.reduce((total, p) => total + stockValue(p), 0);
+  const saleDraft = buildSaleDraft(saleLines, products);
+  function updateSaleLine(id: number, patch: Partial<SaleLine>) { setSaleLines(lines => lines.map(line => line.id===id ? {...line,...patch} : line)); }
 
   async function addCustomer(e: React.FormEvent) {
     e.preventDefault();
@@ -98,12 +102,18 @@ function StoreDashboard() {
   }
   async function recordSale(e: React.FormEvent) {
     e.preventDefault();
-    const qty = Number(saleQty); const itemPrice = Number(salePrice);
-    if (!Number.isSafeInteger(qty) || qty < 1) return toast.error("Quantity must be a whole number (1, 2, 3…).");
-    if (!saleCustomer || !saleProduct || qty <= 0 || itemPrice < 0) return toast.error("Enter valid sale details.");
-    const { error } = await db.rpc("record_store_sale", { p_customer_id: saleCustomer, p_items: [{ product_id: saleProduct, quantity: qty, unit_price: itemPrice }] });
-    if (error) return toast.error(error.message);
-    setSaleQty("1"); setSalePrice(""); toast.success("Sale saved and stock updated."); await load(); setTab("overview");
+    if (savingSaleRef.current) return;
+    if (!customers.some(c => c.id===saleCustomer)) return toast.error("Select a customer.");
+    const draft = buildSaleDraft(saleLines, products);
+    if (!draft.valid) return toast.error(draft.orderError || draft.rows.find(row=>row.error)?.error || "Add at least one valid product.");
+    savingSaleRef.current = true; setSavingSale(true);
+    try {
+      const { error } = await db.rpc("record_store_sale", { p_customer_id: saleCustomer, p_items: draft.items });
+      if (error) { toast.error(error.message); return; }
+      setSaleLines([blankSaleLine(0)]); toast.success("Sale saved and stock updated for all products.");
+      await load(); setTab("overview");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to save sale. Check sales history before retrying."); }
+    finally { savingSaleRef.current = false; setSavingSale(false); }
   }
   async function logout() { await supabase.auth.signOut(); window.location.href = "/auth"; }
 
@@ -132,7 +142,32 @@ function StoreDashboard() {
         </div>
       </>}
       {tab === "sales" && <div className="grid gap-5 lg:grid-cols-[minmax(280px,0.8fr)_1.2fr]">
-        <form onSubmit={recordSale} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Record a sale</h2><Field label="Customer"><select required value={saleCustomer} onChange={e=>setSaleCustomer(e.target.value)} className="h-10 w-full rounded-md border px-3"><option value="">Select customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone}</option>)}</select></Field><Field label="Product"><select required value={saleProduct} onChange={e=>{setSaleProduct(e.target.value);const p=products.find(x=>x.id===e.target.value);setSalePrice(p?String(p.price):"");}} className="h-10 w-full rounded-md border px-3"><option value="">Select product</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} ({p.stock_qty} {p.unit} available)</option>)}</select></Field><Field label="Quantity"><Input required type="number" inputMode="numeric" min="1" step="1" value={saleQty} onChange={e=>setSaleQty(e.target.value)} aria-invalid={!Number.isSafeInteger(Number(saleQty)) || Number(saleQty)<1} aria-describedby="sale-quantity-hint"/><p id="sale-quantity-hint" className={!Number.isSafeInteger(Number(saleQty)) || Number(saleQty)<1?"text-xs text-red-700":"text-xs text-slate-500"}>Enter whole units only (1, 2, 3…).</p></Field><Field label="Unit price (₹)"><Input required type="number" min="0" step="0.01" value={salePrice} onChange={e=>setSalePrice(e.target.value)}/></Field><div className="rounded-lg bg-cyan-50 p-3 text-sm">Total: <b>{Number.isSafeInteger(Number(saleQty)) && Number(saleQty)>=1?money(Number(saleQty)*Number(salePrice)):"—"}</b></div><Button disabled={!Number.isSafeInteger(Number(saleQty)) || Number(saleQty)<1} className="w-full bg-cyan-700 hover:bg-cyan-800">Save sale & update stock</Button></form>
+        <form onSubmit={recordSale} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-semibold">Record a sale</h2>
+          <fieldset disabled={savingSale} className="min-w-0 space-y-4">
+            <Field label="Customer"><select required value={saleCustomer} onChange={e=>setSaleCustomer(e.target.value)} className="h-10 w-full rounded-md border px-3"><option value="">Select customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone}</option>)}</select></Field>
+            <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Products</h3><span className="text-xs text-slate-500">{saleLines.length} item{saleLines.length===1?"":"s"}</span></div>
+            {saleLines.map((line,index)=>{
+              const product=products.find(p=>p.id===line.productId);
+              const row=saleDraft.rows[index];
+              return <div key={line.id} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center justify-between"><span className="text-sm font-semibold">Product {index+1}</span>{saleLines.length>1&&<Button type="button" size="sm" variant="ghost" className="text-red-700 hover:text-red-900" onClick={()=>setSaleLines(lines=>lines.filter(l=>l.id!==line.id))}>Remove</Button>}</div>
+                <label className="block space-y-1 text-sm font-medium"><span>Product</span><select aria-label={`Product ${index+1}`} required value={line.productId} onChange={e=>{const p=products.find(x=>x.id===e.target.value);updateSaleLine(line.id,{productId:e.target.value,unitPrice:p?String(p.price):""});}} className="h-10 w-full rounded-md border bg-white px-3"><option value="">Select product</option>{products.map(p=><option key={p.id} value={p.id} disabled={Number(p.stock_qty)<1||saleLines.some(other=>other.id!==line.id&&other.productId===p.id)}>{p.name} ({quantity(p.stock_qty)} {p.unit} available)</option>)}</select></label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block min-w-0 space-y-1 text-sm font-medium"><span>Quantity</span><Input required type="number" inputMode="numeric" min="1" step="1" max={product?Math.floor(Number(product.stock_qty)):undefined} value={line.quantity} onChange={e=>updateSaleLine(line.id,{quantity:e.target.value})} aria-label={`Quantity for product ${index+1}`}/></label>
+                  <label className="block min-w-0 space-y-1 text-sm font-medium"><span>Unit price (₹)</span><Input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={e=>updateSaleLine(line.id,{unitPrice:e.target.value})} aria-label={`Unit price for product ${index+1}`}/></label>
+                </div>
+                {line.productId&&row.error&&<p className="text-xs text-red-700" role="alert">{row.error}</p>}
+                <div className="flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">Line total</span><b className="tabular-nums">{row.total===null?"—":money(row.total)}</b></div>
+              </div>;
+            })}
+            <Button type="button" variant="outline" className="w-full border-dashed border-cyan-600 text-cyan-800" onClick={()=>{const id=nextLineId.current++;setSaleLines(lines=>[...lines,blankSaleLine(id)]);}} disabled={!products.some(p=>Number(p.stock_qty)>=1&&!saleLines.some(l=>l.productId===p.id))||saleLines.some(l=>!l.productId)}><Plus className="mr-2 h-4 w-4"/>Add another product</Button>
+            <p className="text-xs text-slate-500">Use whole quantities only (1, 2, 3…). Each product can be added once.</p>
+            {saleDraft.orderError&&<p className="text-sm text-red-700" role="alert">{saleDraft.orderError}</p>}
+            <div className="rounded-xl bg-cyan-50 p-4"><p className="text-sm text-slate-600">{saleDraft.items.length} valid item{saleDraft.items.length===1?"":"s"}</p><div className="mt-1 flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">Grand total</span><b className="text-xl tabular-nums text-cyan-900">{saleDraft.valid?money(saleDraft.total):"—"}</b></div></div>
+            <Button type="submit" disabled={savingSale||!saleCustomer||!saleDraft.valid} className="w-full bg-cyan-700 hover:bg-cyan-800">{savingSale?"Saving sale…":"Save sale & update stock"}</Button>
+          </fieldset>
+        </form>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-semibold">{todayOnly?"Today’s sales":"Sales history"}</h2><Button size="sm" variant="outline" onClick={()=>setTodayOnly(v=>!v)}>{todayOnly?"Show all recent sales":"Show today only"}</Button>{(todayOnly?todaySales:sales).length===0&&<p className="py-4 text-sm text-slate-500">No sales for this period.</p>}{(todayOnly?todaySales:sales).map(s=><div key={s.id} className="flex justify-between border-b py-3 text-sm"><div><b>{s.customers?.name ?? "Customer"}</b><p className="text-slate-500">{s.customers?.phone} · {new Date(s.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p>{s.store_sale_items?.map(i=><p key={i.id} className="text-xs text-slate-600">{i.store_products?.name??"Product"} · {i.quantity} {i.store_products?.unit} · {money(Number(i.line_total))}</p>)}</div><b>{money(Number(s.total_amount))}</b></div>)}</section>
       </div>}
       {tab === "customers" && <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><form onSubmit={addCustomer} className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Add customer</h2><Field label="Customer name"><Input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="Full name"/></Field><Field label="Phone number"><Input required value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="Mobile number"/></Field><Button className="w-full bg-cyan-700 hover:bg-cyan-800"><Plus className="mr-2 h-4 w-4"/>Save customer</Button></form><section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Customers ({customers.length})</h2><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or phone" className="pl-9"/></div></div>{filteredCustomers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3"><div><b>{c.name}</b><p className="text-sm text-slate-500">{c.phone}</p></div><Button variant="outline" size="sm" onClick={()=>setHistoryCustomer(c)}>View customer</Button></div>)}{historyCustomer && <CustomerLedger key={historyCustomer.id} customer={historyCustomer} onUpdated={()=>void load()}/>}</section></div>}
