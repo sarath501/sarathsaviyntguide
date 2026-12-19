@@ -5,6 +5,7 @@ import CompanyStockReport from "@/components/CompanyStockReport";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { blankSaleLine, buildSaleDraft, type SaleLine } from "@/components/store-sale-draft";
+import { buildCheckoutPayment } from "@/components/checkout-payment";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 type Customer = { id: string; name: string; phone: string; notes?: string | null; whatsapp?: string | null; created_at: string };
 type Product = { id: string; name: string; category: string; unit: string; price: number; stock_qty: number; low_stock_at: number; active: boolean };
-type Sale = { id: string; customer_id: string; total_amount: number; created_at: string; store_sale_items?: { id: string; quantity: number; line_total: number; store_products?: {name:string;unit:string} | null }[]; customers?: { name: string; phone: string } | null };
+type Sale = { id: string; customer_id: string; total_amount: number; created_at: string; payment_verified?: boolean; store_customer_payments?: {amount:number;method:string}[]; store_sale_items?: { id: string; quantity: number; line_total: number; store_products?: {name:string;unit:string} | null }[]; customers?: { name: string; phone: string } | null };
 
 const db = supabase as any;
 const money = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n || 0);
@@ -49,6 +50,9 @@ function StoreDashboard() {
   const nextLineId = useRef(1);
   const savingSaleRef = useRef(false);
   const [savingSale, setSavingSale] = useState(false);
+  const [salePaid,setSalePaid]=useState("");
+  const [salePaymentMethod,setSalePaymentMethod]=useState("Cash");
+  const [salePaymentReference,setSalePaymentReference]=useState("");
   
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
   const [productFilter, setProductFilter] = useState("All");
@@ -58,7 +62,7 @@ function StoreDashboard() {
     const [c, p, s] = await Promise.all([
       db.from("store_customers").select("*").order("name"),
       db.from("store_products").select("*").eq("active", true).order("name"),
-      db.from("store_sales").select("id,customer_id,total_amount,created_at,customers:store_customers(name,phone),store_sale_items(id,quantity,line_total,store_products(name,unit))").order("created_at", { ascending: false }).limit(100),
+      db.from("store_sales").select("id,customer_id,total_amount,created_at,payment_verified,store_customer_payments(amount,method),customers:store_customers(name,phone),store_sale_items(id,quantity,line_total,store_products(name,unit))").order("created_at", { ascending: false }).limit(100),
     ]);
     const err = c.error || p.error || s.error;
     if (err) toast.error("Could not load store data: " + err.message);
@@ -88,6 +92,7 @@ function StoreDashboard() {
 
   const catalogueValue = filteredProducts.reduce((total, p) => total + stockValue(p), 0);
   const saleDraft = buildSaleDraft(saleLines, products);
+  const checkoutPayment=buildCheckoutPayment(salePaid,saleDraft.total);
   function updateSaleLine(id: number, patch: Partial<SaleLine>) { setSaleLines(lines => lines.map(line => line.id===id ? {...line,...patch} : line)); }
 
   async function addCustomer(e: React.FormEvent) {
@@ -108,11 +113,13 @@ function StoreDashboard() {
     if (!customers.some(c => c.id===saleCustomer)) return toast.error("Select a customer.");
     const draft = buildSaleDraft(saleLines, products);
     if (!draft.valid) return toast.error(draft.orderError || draft.rows.find(row=>row.error)?.error || "Add at least one valid product.");
+    const payment=buildCheckoutPayment(salePaid,draft.total);
+    if(!payment.valid)return toast.error(payment.error);
     savingSaleRef.current = true; setSavingSale(true);
     try {
-      const { error } = await db.rpc("record_store_sale", { p_customer_id: saleCustomer, p_items: draft.items });
-      if (error) { toast.error(error.message); return; }
-      setSaleLines([blankSaleLine(0)]); toast.success("Sale saved and stock updated for all products.");
+      const { error } = await db.rpc("record_store_sale_with_payment", { p_customer_id: saleCustomer, p_items: draft.items, p_amount_paid:payment.paid, p_payment_method:payment.paid>0?salePaymentMethod:null, p_payment_reference:payment.paid>0?salePaymentReference.trim():null });
+      if (error) { toast.error(error.code==="PGRST202"?"Apply the new checkout payment SQL before saving sales.":error.message); return; }
+      setSaleLines([blankSaleLine(0)]);setSalePaid("");setSalePaymentMethod("Cash");setSalePaymentReference(""); toast.success("Sale and payment saved. Due: "+money(payment.due??0));
       await load(); setTab("overview");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to save sale. Check sales history before retrying."); }
     finally { savingSaleRef.current = false; setSavingSale(false); }
@@ -167,10 +174,19 @@ function StoreDashboard() {
             <p className="text-xs text-slate-500">Use whole quantities only (1, 2, 3…). Each product can be added once.</p>
             {saleDraft.orderError&&<p className="text-sm text-red-700" role="alert">{saleDraft.orderError}</p>}
             <div className="rounded-xl bg-cyan-50 p-4"><p className="text-sm text-slate-600">{saleDraft.items.length} valid item{saleDraft.items.length===1?"":"s"}</p><div className="mt-1 flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">Grand total</span><b className="text-xl tabular-nums text-cyan-900">{saleDraft.valid?money(saleDraft.total):"—"}</b></div></div>
-            <Button type="submit" disabled={savingSale||!saleCustomer||!saleDraft.valid} className="w-full bg-cyan-700 hover:bg-cyan-800">{savingSale?"Saving sale…":"Save sale & update stock"}</Button>
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+              <h3 className="font-semibold">Payment details</h3>
+              <label className="block space-y-1 text-sm font-medium"><span>Amount paid (₹)</span><Input required type="number" min="0" step="0.01" max={saleDraft.valid?saleDraft.total:undefined} value={salePaid} onChange={e=>setSalePaid(e.target.value)} placeholder="Enter amount received"/></label>
+              <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={!saleDraft.valid} onClick={()=>setSalePaid(saleDraft.total.toFixed(2))}>Full payment</Button><Button type="button" size="sm" variant="outline" onClick={()=>setSalePaid("0")}>No payment / Credit</Button></div>
+              {Number(salePaid)>0&&<><label className="block space-y-1 text-sm font-medium"><span>Payment method</span><select value={salePaymentMethod} onChange={e=>setSalePaymentMethod(e.target.value)} className="h-10 w-full rounded-md border bg-white px-3">{["Cash","UPI","Bank transfer","Cheque"].map(m=><option key={m}>{m}</option>)}</select></label><label className="block space-y-1 text-sm font-medium"><span>Payment reference (optional)</span><Input value={salePaymentReference} onChange={e=>setSalePaymentReference(e.target.value)} placeholder="UPI / transaction reference"/></label></>}
+              {salePaid!==""&&!checkoutPayment.valid&&saleDraft.valid&&<p role="alert" className="text-xs text-red-700">{checkoutPayment.error}</p>}
+              <div className="flex items-center justify-between rounded-lg bg-amber-50 p-3"><span className="text-sm font-semibold text-amber-900">Amount due</span><b className="text-xl tabular-nums text-amber-900">{saleDraft.valid&&checkoutPayment.valid?money(checkoutPayment.due??0):"—"}</b></div>
+              <p className="text-xs text-slate-500">Any unpaid amount is automatically added to the customer’s confirmed outstanding balance.</p>
+            </div>
+            <Button type="submit" disabled={savingSale||!saleCustomer||!saleDraft.valid||!checkoutPayment.valid} className="w-full bg-cyan-700 hover:bg-cyan-800">{savingSale?"Saving sale…":"Save sale & payment"}</Button>
           </fieldset>
         </form>
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-semibold">{todayOnly?"Today’s sales":"Sales history"}</h2><Button size="sm" variant="outline" onClick={()=>setTodayOnly(v=>!v)}>{todayOnly?"Show all recent sales":"Show today only"}</Button>{(todayOnly?todaySales:sales).length===0&&<p className="py-4 text-sm text-slate-500">No sales for this period.</p>}{(todayOnly?todaySales:sales).map(s=><div key={s.id} className="flex justify-between border-b py-3 text-sm"><div><b>{s.customers?.name ?? "Customer"}</b><p className="text-slate-500">{s.customers?.phone} · {new Date(s.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p>{s.store_sale_items?.map(i=><p key={i.id} className="text-xs text-slate-600">{i.store_products?.name??"Product"} · {i.quantity} {i.store_products?.unit} · {money(Number(i.line_total))}</p>)}</div><b>{money(Number(s.total_amount))}</b></div>)}</section>
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-semibold">{todayOnly?"Today’s sales":"Sales history"}</h2><Button size="sm" variant="outline" onClick={()=>setTodayOnly(v=>!v)}>{todayOnly?"Show all recent sales":"Show today only"}</Button>{(todayOnly?todaySales:sales).length===0&&<p className="py-4 text-sm text-slate-500">No sales for this period.</p>}{(todayOnly?todaySales:sales).map(s=><div key={s.id} className="flex justify-between border-b py-3 text-sm"><div><b>{s.customers?.name ?? "Customer"}</b><p className="text-slate-500">{s.customers?.phone} · {new Date(s.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p>{s.store_sale_items?.map(i=><p key={i.id} className="text-xs text-slate-600">{i.store_products?.name??"Product"} · {i.quantity} {i.store_products?.unit} · {money(Number(i.line_total))}</p>)}{(()=>{const paid=(s.store_customer_payments||[]).reduce((n,p)=>n+Number(p.amount),0);return <p className="mt-1 text-xs font-medium text-slate-700">Paid: {money(paid)} · {s.payment_verified?"Due: "+money(Math.max(0,Math.round((Number(s.total_amount)-paid)*100)/100)):"Due not confirmed"}</p>;})()}</div><b>{money(Number(s.total_amount))}</b></div>)}</section>
       </div>}
       {tab === "customers" && <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><form onSubmit={addCustomer} className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold">Add customer</h2><Field label="Customer name"><Input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="Full name"/></Field><Field label="Phone number"><Input required value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="Mobile number"/></Field><Button className="w-full bg-cyan-700 hover:bg-cyan-800"><Plus className="mr-2 h-4 w-4"/>Save customer</Button></form><section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Customers ({customers.length})</h2><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or phone" className="pl-9"/></div></div>{filteredCustomers.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3"><div><b>{c.name}</b><p className="text-sm text-slate-500">{c.phone}</p></div><Button variant="outline" size="sm" onClick={()=>setHistoryCustomer(c)}>View customer</Button></div>)}{historyCustomer && <CustomerLedger key={historyCustomer.id} customer={historyCustomer} onUpdated={()=>void load()}/>}</section></div>}
       {tab === "companies" && <CompanyStockReport />}
@@ -185,7 +201,7 @@ function StoreDashboard() {
         </div>
       </section></div>}
       </>}
-      <StoreOperations onInventoryUpdated={load} />
+      <StoreOperations onInventoryUpdated={load} refreshKey={sales} />
       <footer className="flex flex-col items-center justify-between gap-2 border-t border-slate-200 pt-5 text-center text-xs text-slate-400 sm:flex-row"><span>© {new Date().getFullYear()} SR Aqua Needs · Utukuri Rambabu</span><span>Private admin workspace · Live data sync across connected devices</span></footer>
       </main>
     </div>
