@@ -5,15 +5,15 @@ const db=supabase as any;
 const money=(n:number)=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(n);
 const field="w-full rounded-lg border p-2";
 const btn="rounded-lg bg-cyan-800 px-3 py-2 text-white";
-export default function StoreOperations(){
+export default function StoreOperations({onInventoryUpdated}:{onInventoryUpdated?:()=>Promise<void>} = {}){
  const [data,setData]=useState<any>({}); const [view,setView]=useState("Inventory"); const [product,setProduct]=useState<any>(null); const [customer,setCustomer]=useState<any>(null); const [delta,setDelta]=useState(""); const [reason,setReason]=useState(""); const [sale,setSale]=useState(""); const [amount,setAmount]=useState(""); const [method,setMethod]=useState("Cash"); const [period,setPeriod]=useState("Month"); const [error,setError]=useState("");
  async function load(){const tables=["store_products","store_customers","store_sales","store_sale_items","store_stock_movements","store_payments"]; const results=await Promise.all(tables.map(t=>db.from(t).select("*").limit(1000))); const err=results.find(x=>x.error)?.error; if(err){setError(err.message);return;}setError("");setData(Object.fromEntries(tables.map((t,i)=>[t,results[i].data||[]])));}
  useEffect(()=>{void load()},[]);
  const products=data.store_products||[], customers=data.store_customers||[], sales=data.store_sales||[], items=data.store_sale_items||[], payments=data.store_payments||[], movements=data.store_stock_movements||[];
  const paid=(id:string)=>payments.filter((p:any)=>p.sale_id===id).reduce((n:number,p:any)=>n+Number(p.amount),0);
  const due=(s:any)=>Math.max(0,Number(s.total_amount)-paid(s.id));
- async function save(table:string,id:string,values:any){const {error}=await db.from(table).update(values).eq("id",id);if(error)toast.error(error.message);else{toast.success("Saved");await load();}}
- async function rpc(name:string,args:any){const {error}=await db.rpc(name,args);if(error)toast.error(error.message);else{toast.success("Saved");await load();}}
+ async function save(table:string,id:string,values:any){const {error}=await db.from(table).update(values).eq("id",id);if(error)toast.error(error.message);else{toast.success("Saved");await Promise.all([load(),table==="store_products"?onInventoryUpdated?.():undefined]);}}
+ async function rpc(name:string,args:any){const {error}=await db.rpc(name,args);if(error)toast.error(error.message);else{toast.success("Saved");await Promise.all([load(),name==="store_adjust_stock"?onInventoryUpdated?.():undefined]);}}
  const now=new Date(); const start=new Date(now); start.setHours(0,0,0,0);if(period==="Week")start.setDate(start.getDate()-6);if(period==="Month")start.setDate(1);if(period==="Year")start.setMonth(0,1);
  const recent=sales.filter((s:any)=>new Date(s.created_at)>=start); const lines=items.filter((i:any)=>recent.some((s:any)=>s.id===i.sale_id));const revenue=recent.reduce((n:number,s:any)=>n+Number(s.total_amount),0);const known=lines.filter((i:any)=>i.cost_snapshot!=null);const margin=known.reduce((n:number,i:any)=>n+Number(i.line_total)-Number(i.quantity)*Number(i.cost_snapshot),0);
  function exportCsv(){const rows=[["Sale ID","Customer","Date","Total","Recorded payments","Unreconciled balance"],...recent.map((s:any)=>[s.id,customers.find((c:any)=>c.id===s.customer_id)?.name||"",s.created_at,s.total_amount,paid(s.id),due(s)])];const csv=rows.map(row=>row.map((v:any)=>{let x=String(v);if(/^[=+\-@\t\r]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="sr-aqua-sales.csv";a.click();URL.revokeObjectURL(url);}
