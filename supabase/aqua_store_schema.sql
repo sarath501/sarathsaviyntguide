@@ -64,36 +64,7 @@ create table if not exists public.store_stock_movements (
 );
 
 
--- SR Aqua Needs demo catalogue and sample customer records.
--- These are test-only examples. Confirm/edit demo prices and stock before real transactions.
-insert into public.store_products (name, category, unit, price, stock_qty, low_stock_at)
-select v.name, v.category, v.unit, v.price, v.stock_qty, v.low_stock_at
-from (values
-  ('Starter Prawn Feed 1.2 mm', 'Prawn Feed', 'kg', 145.00, 50.00, 10.00),
-  ('Grower Prawn Feed 2 mm', 'Prawn Feed', 'kg', 138.00, 75.00, 15.00),
-  ('Finisher Prawn Feed 3 mm', 'Prawn Feed', 'kg', 132.00, 60.00, 12.00),
-  ('Pond Probiotic', 'Aqua Medicine', 'packet', 280.00, 24.00, 5.00),
-  ('Mineral Mix', 'Aqua Medicine', 'kg', 190.00, 30.00, 6.00),
-  ('Water pH Buffer', 'Water Treatment', 'kg', 165.00, 20.00, 5.00),
-  ('Oxygen Booster', 'Water Treatment', 'packet', 95.00, 35.00, 8.00),
-  ('Water Quality Test Kit', 'Other', 'piece', 450.00, 10.00, 2.00)
-) as v(name, category, unit, price, stock_qty, low_stock_at)
-where not exists (
-  select 1 from public.store_products p where lower(p.name) = lower(v.name)
-);
-
-insert into public.store_customers (name, phone, notes)
-select v.name, v.phone, 'DEMO CUSTOMER — sample record for testing; not a real customer.'
-from (values
-  ('Demo Customer One', '9000000001'),
-  ('Demo Customer Two', '9000000002'),
-  ('Demo Customer Three', '9000000003'),
-  ('Demo Customer Four', '9000000004'),
-  ('Demo Customer Five', '9000000005')
-) as v(name, phone)
-where not exists (
-  select 1 from public.store_customers c where c.phone = v.phone
-);
+-- Start with an empty store. The administrator adds all customers and products manually.
 
 alter table public.store_admin_settings enable row level security;
 alter table public.store_customers enable row level security;
